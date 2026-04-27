@@ -1,0 +1,26 @@
+[
+  {
+    "id": 1,
+    "title": "眼泪成诗",
+    "artist": "孙燕姿",
+    "cover": "./music_collection/yanleichengshi.jpg",
+    "review": "我已经把我伤口化作玫瑰，我的泪水，已经化成雨水早已轮回",
+    "isFlipped": false
+  },
+  {
+    "id": 2,
+    "title": "远辰",
+    "artist": "陈粒",
+    "cover": "./music_collection/yuanchen.jpg",
+    "review": "多谢你如此精彩耀眼，做我平淡岁月里的星辰",
+    "isFlipped": false
+  },
+  {
+    "id":3,
+    "title":"关于我爱你",
+    "artist":"张悬",
+    "cover":"./music_collection/chengshi.jpg",
+    "review":"去挥霍和珍惜是同一件事情，我所有的何妨何必何其荣幸",
+    "isFlipped":false
+  }
+]
