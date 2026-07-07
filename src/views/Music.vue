@@ -1,7 +1,7 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Icon } from '@iconify/vue'
+import { ArrowLeft, BookOpen, CalendarDays, Music2, Pencil, Plus, Sparkles, Trash2 } from 'lucide-vue-next'
 import CardBody from '@/components/ui/card-3d/CardBody.vue'
 import CardContainer from '@/components/ui/card-3d/CardContainer.vue'
 import CardItem from '@/components/ui/card-3d/CardItem.vue'
@@ -17,7 +17,140 @@ const radius = 350
 const tiltAmount = 40   
 
 // 2. 获取数据 (真·持久化方案)
+const learningModules = ref([
+  {
+    id: 'practice',
+    title: '练琴',
+    description: '曲目、技巧、节拍和每日手感。',
+    accent: '#87f2e6',
+    records: [
+      {
+        id: 1,
+        date: '2026-06-13',
+        title: '音阶与琶音',
+        content: 'C 大调双手慢速练习，重点保持手腕放松和节拍稳定。'
+      },
+      {
+        id: 2,
+        date: '2026-06-12',
+        title: '曲目分段练习',
+        content: '拆开副歌部分，先处理左手伴奏型，再合手放慢速度。'
+      }
+    ]
+  },
+  {
+    id: 'theory',
+    title: '乐理',
+    description: '和声、视唱、节奏型与听感整理。',
+    accent: '#ffd166',
+    records: [
+      {
+        id: 1,
+        date: '2026-06-13',
+        title: '三和弦转位',
+        content: '整理原位、第一转位、第二转位的低音变化，尝试在键盘上快速定位。'
+      },
+      {
+        id: 2,
+        date: '2026-06-11',
+        title: '节奏听辨',
+        content: '练习附点节奏和切分节奏，先拍手再写谱，准确率比上次更稳定。'
+      }
+    ]
+  }
+])
+const selectedModuleId = ref('')
+const newModule = ref({ title: '', description: '' })
+const newRecord = ref({ date: new Date().toISOString().slice(0, 10), title: '', content: '' })
+const selectedModule = computed(() => learningModules.value.find((item) => item.id === selectedModuleId.value))
+
+const moduleIcon = (id) => (id === 'practice' ? Music2 : BookOpen)
+
+const addModule = () => {
+  const title = newModule.value.title.trim()
+  const description = newModule.value.description.trim()
+  if (!title) return
+
+  learningModules.value.push({
+    id: `module-${Date.now()}`,
+    title,
+    description: description || '新的音乐学习模块。',
+    accent: '#c4f1be',
+    records: []
+  })
+  newModule.value = { title: '', description: '' }
+}
+
+const deleteModule = (id) => {
+  const module = learningModules.value.find((item) => item.id === id)
+  if (!module || !window.confirm(`确定删除「${module.title}」模块吗？其中的记录也会一起删除。`)) return
+
+  learningModules.value = learningModules.value.filter((item) => item.id !== id)
+  if (selectedModuleId.value === id) {
+    selectedModuleId.value = ''
+  }
+}
+
+const editModule = (id) => {
+  const module = learningModules.value.find((item) => item.id === id)
+  if (!module) return
+
+  const title = window.prompt('修改模块名称', module.title)
+  if (title === null || !title.trim()) return
+  const description = window.prompt('修改模块说明', module.description)
+  if (description === null) return
+
+  module.title = title.trim()
+  module.description = description.trim() || module.description
+}
+
+const addRecord = () => {
+  if (!selectedModule.value) return
+  const title = newRecord.value.title.trim()
+  const content = newRecord.value.content.trim()
+  if (!title || !content) return
+
+  selectedModule.value.records.unshift({
+    id: Date.now(),
+    date: newRecord.value.date || new Date().toISOString().slice(0, 10),
+    title,
+    content
+  })
+  newRecord.value = { date: new Date().toISOString().slice(0, 10), title: '', content: '' }
+}
+
+const deleteRecord = (recordId) => {
+  if (!selectedModule.value || !window.confirm('确定删除这条学习记录吗？')) return
+
+  selectedModule.value.records = selectedModule.value.records.filter((record) => record.id !== recordId)
+}
+
+const editRecord = (recordId) => {
+  const record = selectedModule.value?.records.find((item) => item.id === recordId)
+  if (!record) return
+
+  const date = window.prompt('修改日期', record.date)
+  if (date === null) return
+  const title = window.prompt('修改标题', record.title)
+  if (title === null || !title.trim()) return
+  const content = window.prompt('修改内容', record.content)
+  if (content === null || !content.trim()) return
+
+  record.date = date.trim() || record.date
+  record.title = title.trim()
+  record.content = content.trim()
+}
+
 onMounted(async () => {
+  const savedModules = localStorage.getItem('music-learning-modules')
+  if (savedModules) {
+    try {
+      learningModules.value = JSON.parse(savedModules)
+    } catch (error) {
+      console.error('加载音乐学习记录失败:', error)
+    }
+  }
+
   try {
     const response = await fetch('./music-data.json')
     const data = await response.json()
@@ -36,6 +169,14 @@ onMounted(async () => {
 })
 
 // 3. 3D 样式计算
+watch(
+  learningModules,
+  (modules) => {
+    localStorage.setItem('music-learning-modules', JSON.stringify(modules))
+  },
+  { deep: true }
+)
+
 const getCardStyle = (index) => {
   const n = songs.value.length
   if (n === 0) return {}
@@ -161,7 +302,92 @@ const scrollToSection = (index) => {
       </section>
 
       <section class="section section-3">
-        <h2 class="continue-text">TO BE CONTINUED</h2>
+        <div class="learning-panel">
+          <div v-if="!selectedModule" class="learning-overview">
+            <div class="learning-heading">
+              <span class="eyebrow"><Sparkles :size="16" /> Music Study</span>
+              <h2>音乐学习记录</h2>
+              <p>把练琴、乐理和之后新增的方向都收进这里。</p>
+            </div>
+
+            <div class="module-grid">
+              <article
+                v-for="module in learningModules"
+                :key="module.id"
+                class="module-card"
+                role="button"
+                tabindex="0"
+                :style="{ '--accent': module.accent }"
+                @click="selectedModuleId = module.id"
+                @keydown.enter="selectedModuleId = module.id"
+              >
+                <span class="module-icon">
+                  <component :is="moduleIcon(module.id)" :size="24" />
+                </span>
+                <span class="module-copy">
+                  <strong>{{ module.title }}</strong>
+                  <small>{{ module.description }}</small>
+                </span>
+                <span class="record-count">{{ module.records.length }} 条</span>
+                <button class="edit-btn module-edit" type="button" title="编辑模块" @click.stop="editModule(module.id)">
+                  <Pencil :size="16" />
+                </button>
+                <button class="delete-btn module-delete" type="button" title="删除模块" @click.stop="deleteModule(module.id)">
+                  <Trash2 :size="16" />
+                </button>
+              </article>
+            </div>
+
+            <form class="add-module-form" @submit.prevent="addModule">
+              <input v-model="newModule.title" type="text" placeholder="新模块名称" />
+              <input v-model="newModule.description" type="text" placeholder="模块说明" />
+              <button class="icon-action" type="submit" title="添加模块">
+                <Plus :size="18" />
+              </button>
+            </form>
+          </div>
+
+          <div v-else class="module-detail">
+            <div class="detail-topbar">
+              <button class="back-btn" type="button" @click="selectedModuleId = ''" title="返回模块列表">
+                <ArrowLeft :size="20" />
+              </button>
+              <div>
+                <span class="eyebrow"><CalendarDays :size="16" /> Learning Log</span>
+                <h2>{{ selectedModule.title }}</h2>
+              </div>
+            </div>
+
+            <form class="add-record-form" @submit.prevent="addRecord">
+              <input v-model="newRecord.date" type="date" />
+              <input v-model="newRecord.title" type="text" placeholder="记录标题" />
+              <textarea v-model="newRecord.content" rows="3" placeholder="写下今天的学习细节"></textarea>
+              <button type="submit">
+                <Plus :size="18" />
+                添加记录
+              </button>
+            </form>
+
+            <div class="record-list">
+              <article v-for="record in selectedModule.records" :key="record.id" class="record-item">
+                <div class="record-head">
+                  <time>{{ record.date }}</time>
+                  <button class="edit-btn" type="button" title="编辑记录" @click="editRecord(record.id)">
+                  <Pencil :size="15" />
+                </button>
+                  <button class="delete-btn" type="button" title="删除记录" @click="deleteRecord(record.id)">
+                  <Trash2 :size="15" />
+                  </button>
+                </div>
+                <h3>{{ record.title }}</h3>
+                <p>{{ record.content }}</p>
+              </article>
+              <div v-if="selectedModule.records.length === 0" class="empty-records">
+                还没有记录，先写下第一条。
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
     </div>
   </div>
@@ -253,8 +479,276 @@ const scrollToSection = (index) => {
 :deep(.card-3d-container) { overflow: visible !important; }
 
 /* 4. 第三页样式 */
-.section-3 { background: #fff; }
-.continue-text { font-family: 'Montserrat', sans-serif; letter-spacing: 0.8em; color: #333; font-size: 2.5rem; }
+.section-3 {
+  background:
+    radial-gradient(circle at 20% 15%, rgba(135, 242, 230, 0.18), transparent 28%),
+    linear-gradient(135deg, #f7fbff 0%, #f4f0e8 48%, #eef8ef 100%);
+  color: #111;
+  padding: 7rem 5rem 4rem;
+  align-items: stretch;
+}
+
+.learning-panel {
+  width: min(1120px, 100%);
+  height: min(720px, calc(100vh - 11rem));
+  margin: 0 auto;
+  overflow: hidden;
+}
+
+.learning-overview,
+.module-detail {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.learning-heading {
+  max-width: 640px;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #008b83;
+  text-transform: uppercase;
+}
+
+.learning-heading h2,
+.module-detail h2 {
+  margin-top: 12px;
+  font-family: 'Montserrat', sans-serif;
+  font-size: clamp(2rem, 5vw, 4.5rem);
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.learning-heading p {
+  margin-top: 18px;
+  color: rgba(17, 17, 17, 0.62);
+  font-size: 1rem;
+}
+
+.module-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 42px;
+}
+
+.module-card {
+  min-height: 150px;
+  display: grid;
+  grid-template-columns: 56px 1fr auto 40px 40px;
+  align-items: center;
+  gap: 18px;
+  padding: 24px;
+  border: 1px solid rgba(17, 17, 17, 0.1);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.62);
+  color: #111;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.module-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--accent);
+  box-shadow: 0 18px 45px rgba(17, 17, 17, 0.12);
+}
+
+.module-icon {
+  width: 56px;
+  height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #111;
+}
+
+.module-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.module-copy strong {
+  font-size: 1.35rem;
+}
+
+.module-copy small {
+  color: rgba(17, 17, 17, 0.58);
+  line-height: 1.6;
+}
+
+.record-count {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(17, 17, 17, 0.08);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.edit-btn,
+.delete-btn {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(17, 17, 17, 0.12);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.72);
+  color: rgba(17, 17, 17, 0.56);
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.delete-btn:hover {
+  border-color: rgba(220, 38, 38, 0.32);
+  background: rgba(254, 226, 226, 0.9);
+  color: #dc2626;
+}
+
+.edit-btn:hover {
+  border-color: rgba(0, 139, 131, 0.28);
+  background: rgba(209, 250, 244, 0.9);
+  color: #008b83;
+}
+
+.module-edit,
+.module-delete {
+  justify-self: end;
+}
+
+.add-module-form {
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) minmax(180px, 1fr) 44px;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 28px;
+}
+
+.add-module-form input,
+.add-record-form input,
+.add-record-form textarea {
+  width: 100%;
+  border: 1px solid rgba(17, 17, 17, 0.12);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.72);
+  padding: 12px 14px;
+  color: #111;
+  outline: none;
+}
+
+.add-module-form input:focus,
+.add-record-form input:focus,
+.add-record-form textarea:focus {
+  border-color: #008b83;
+  box-shadow: 0 0 0 3px rgba(0, 139, 131, 0.12);
+}
+
+.icon-action,
+.back-btn {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: #111;
+  color: #fff;
+  cursor: pointer;
+}
+
+.detail-topbar {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.add-record-form {
+  display: grid;
+  grid-template-columns: 170px 1fr 160px;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.add-record-form textarea {
+  grid-column: 1 / 3;
+  resize: none;
+}
+
+.add-record-form button {
+  grid-row: 1 / 3;
+  grid-column: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: #111;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.record-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 26px;
+  padding-right: 8px;
+  overflow: auto;
+}
+
+.record-item,
+.empty-records {
+  border: 1px solid rgba(17, 17, 17, 0.1);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.65);
+  padding: 18px;
+}
+
+.record-item time {
+  color: #008b83;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.record-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.record-item h3 {
+  margin-top: 8px;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.record-item p {
+  margin-top: 8px;
+  color: rgba(17, 17, 17, 0.64);
+  line-height: 1.65;
+}
+
+.empty-records {
+  color: rgba(17, 17, 17, 0.55);
+}
 
 /* 5. 侧边点导航 */
 .side-dots {
@@ -370,6 +864,65 @@ const scrollToSection = (index) => {
     box-shadow: 
       0 0 40px rgba(135, 242, 230, 0.8), 
       0 0 80px rgba(135, 242, 230, 0.4);
+  }
+}
+
+@media (max-width: 820px) {
+  .section-3 {
+    padding: 5.5rem 1.2rem 2rem;
+  }
+
+  .learning-panel {
+    height: calc(100vh - 7.5rem);
+    overflow-y: auto;
+  }
+
+  .module-grid,
+  .record-list {
+    grid-template-columns: 1fr;
+  }
+
+  .module-card {
+    grid-template-columns: 48px 1fr 38px 38px;
+  }
+
+  .module-icon {
+    width: 48px;
+    height: 48px;
+  }
+
+  .record-count {
+    grid-column: 2;
+    width: fit-content;
+  }
+
+  .module-delete {
+    grid-column: 4;
+    grid-row: 1 / 3;
+  }
+
+  .module-edit {
+    grid-column: 3;
+    grid-row: 1 / 3;
+  }
+
+  .add-module-form,
+  .add-record-form {
+    grid-template-columns: 1fr;
+  }
+
+  .add-record-form textarea,
+  .add-record-form button {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .add-record-form button {
+    min-height: 44px;
+  }
+
+  .side-dots {
+    right: 18px;
   }
 }
 </style>
