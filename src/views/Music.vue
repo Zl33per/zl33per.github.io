@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, BookOpen, CalendarDays, Music2, Pencil, Plus, Sparkles, Trash2 } from 'lucide-vue-next'
+import { ArrowLeft, BookOpen, CalendarDays, Music2, Sparkles, Trash2 } from 'lucide-vue-next'
 import CardBody from '@/components/ui/card-3d/CardBody.vue'
 import CardContainer from '@/components/ui/card-3d/CardContainer.vue'
 import CardItem from '@/components/ui/card-3d/CardItem.vue'
@@ -60,26 +60,9 @@ const learningModules = ref([
   }
 ])
 const selectedModuleId = ref('')
-const newModule = ref({ title: '', description: '' })
-const newRecord = ref({ date: new Date().toISOString().slice(0, 10), title: '', content: '' })
 const selectedModule = computed(() => learningModules.value.find((item) => item.id === selectedModuleId.value))
 
 const moduleIcon = (id) => (id === 'practice' ? Music2 : BookOpen)
-
-const addModule = () => {
-  const title = newModule.value.title.trim()
-  const description = newModule.value.description.trim()
-  if (!title) return
-
-  learningModules.value.push({
-    id: `module-${Date.now()}`,
-    title,
-    description: description || '新的音乐学习模块。',
-    accent: '#c4f1be',
-    records: []
-  })
-  newModule.value = { title: '', description: '' }
-}
 
 const deleteModule = (id) => {
   const module = learningModules.value.find((item) => item.id === id)
@@ -91,54 +74,10 @@ const deleteModule = (id) => {
   }
 }
 
-const editModule = (id) => {
-  const module = learningModules.value.find((item) => item.id === id)
-  if (!module) return
-
-  const title = window.prompt('修改模块名称', module.title)
-  if (title === null || !title.trim()) return
-  const description = window.prompt('修改模块说明', module.description)
-  if (description === null) return
-
-  module.title = title.trim()
-  module.description = description.trim() || module.description
-}
-
-const addRecord = () => {
-  if (!selectedModule.value) return
-  const title = newRecord.value.title.trim()
-  const content = newRecord.value.content.trim()
-  if (!title || !content) return
-
-  selectedModule.value.records.unshift({
-    id: Date.now(),
-    date: newRecord.value.date || new Date().toISOString().slice(0, 10),
-    title,
-    content
-  })
-  newRecord.value = { date: new Date().toISOString().slice(0, 10), title: '', content: '' }
-}
-
 const deleteRecord = (recordId) => {
   if (!selectedModule.value || !window.confirm('确定删除这条学习记录吗？')) return
 
   selectedModule.value.records = selectedModule.value.records.filter((record) => record.id !== recordId)
-}
-
-const editRecord = (recordId) => {
-  const record = selectedModule.value?.records.find((item) => item.id === recordId)
-  if (!record) return
-
-  const date = window.prompt('修改日期', record.date)
-  if (date === null) return
-  const title = window.prompt('修改标题', record.title)
-  if (title === null || !title.trim()) return
-  const content = window.prompt('修改内容', record.content)
-  if (content === null || !content.trim()) return
-
-  record.date = date.trim() || record.date
-  record.title = title.trim()
-  record.content = content.trim()
 }
 
 onMounted(async () => {
@@ -329,22 +268,12 @@ const scrollToSection = (index) => {
                   <small>{{ module.description }}</small>
                 </span>
                 <span class="record-count">{{ module.records.length }} 条</span>
-                <button class="edit-btn module-edit" type="button" title="编辑模块" @click.stop="editModule(module.id)">
-                  <Pencil :size="16" />
-                </button>
                 <button class="delete-btn module-delete" type="button" title="删除模块" @click.stop="deleteModule(module.id)">
                   <Trash2 :size="16" />
                 </button>
               </article>
             </div>
 
-            <form class="add-module-form" @submit.prevent="addModule">
-              <input v-model="newModule.title" type="text" placeholder="新模块名称" />
-              <input v-model="newModule.description" type="text" placeholder="模块说明" />
-              <button class="icon-action" type="submit" title="添加模块">
-                <Plus :size="18" />
-              </button>
-            </form>
           </div>
 
           <div v-else class="module-detail">
@@ -358,23 +287,10 @@ const scrollToSection = (index) => {
               </div>
             </div>
 
-            <form class="add-record-form" @submit.prevent="addRecord">
-              <input v-model="newRecord.date" type="date" />
-              <input v-model="newRecord.title" type="text" placeholder="记录标题" />
-              <textarea v-model="newRecord.content" rows="3" placeholder="写下今天的学习细节"></textarea>
-              <button type="submit">
-                <Plus :size="18" />
-                添加记录
-              </button>
-            </form>
-
             <div class="record-list">
               <article v-for="record in selectedModule.records" :key="record.id" class="record-item">
                 <div class="record-head">
                   <time>{{ record.date }}</time>
-                  <button class="edit-btn" type="button" title="编辑记录" @click="editRecord(record.id)">
-                  <Pencil :size="15" />
-                </button>
                   <button class="delete-btn" type="button" title="删除记录" @click="deleteRecord(record.id)">
                   <Trash2 :size="15" />
                   </button>

@@ -1,204 +1,22 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, BookOpen, CalendarDays, Clock3, Feather, Home, Pencil, Plus, Save, Trash2, X } from 'lucide-vue-next'
+import { ArrowLeft, BookOpen, CalendarDays, Clock3, Feather, Home } from 'lucide-vue-next'
+import { loadMarkdownArticles } from '@/lib/markdown'
+import MarkdownBody from '@/components/MarkdownBody.vue'
 import FallingStarsBg from '../components/ui/bg-falling-stars/FallingStarsBg.vue'
 
 const router = useRouter()
 const route = useRoute()
 const articleRef = ref(null)
-const savedEssays = ref([])
-const showComposer = ref(false)
-const editingEssaySlug = ref('')
-const essayDraft = ref({
-  title: '',
-  date: new Date().toISOString().slice(0, 10),
-  tags: '',
-  excerpt: '',
-  body: '',
-})
 
-const modules = import.meta.glob('../content/essays/*.md', {
+const modules = import.meta.glob('../content/essays/**/*.md', {
   query: '?raw',
   import: 'default',
   eager: true,
 })
 
-const escapeHtml = (value = '') =>
-  String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;')
-
-const slugFromPath = (path) =>
-  path
-    .split('/')
-    .pop()
-    .replace(/\.md$/, '')
-
-const slugFromTitle = (title) => {
-  const slug = title
-    .trim()
-    .toLowerCase()
-    .replace(/[^\w\u4e00-\u9fa5]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-
-  return slug || `essay-${Date.now()}`
-}
-
-const parseFrontmatter = (raw) => {
-  const match = raw.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/)
-  if (!match) return { meta: {}, body: raw }
-
-  const meta = match[1].split('\n').reduce((acc, line) => {
-    const separator = line.indexOf(':')
-    if (separator === -1) return acc
-
-    const key = line.slice(0, separator).trim()
-    const value = line.slice(separator + 1).trim()
-    acc[key] = value.replace(/^["']|["']$/g, '')
-    return acc
-  }, {})
-
-  return { meta, body: match[2] }
-}
-
-const inlineMarkdown = (text) => {
-  const codeTokens = []
-  let value = escapeHtml(text).replace(/`([^`]+)`/g, (_, code) => {
-    const token = `@@CODE${codeTokens.length}@@`
-    codeTokens.push(`<code>${code}</code>`)
-    return token
-  })
-
-  value = value
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
-
-  codeTokens.forEach((code, index) => {
-    value = value.replace(`@@CODE${index}@@`, code)
-  })
-
-  return value
-}
-
-const markdownToHtml = (markdown) => {
-  const lines = markdown.replace(/\r\n/g, '\n').split('\n')
-  const html = []
-  let paragraph = []
-  let list = []
-  let inCode = false
-  let code = []
-
-  const flushParagraph = () => {
-    if (!paragraph.length) return
-    html.push(`<p>${inlineMarkdown(paragraph.join(' '))}</p>`)
-    paragraph = []
-  }
-
-  const flushList = () => {
-    if (!list.length) return
-    html.push(`<ul>${list.map((item) => `<li>${inlineMarkdown(item)}</li>`).join('')}</ul>`)
-    list = []
-  }
-
-  lines.forEach((line) => {
-    if (line.trim().startsWith('```')) {
-      if (inCode) {
-        html.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`)
-        code = []
-        inCode = false
-      } else {
-        flushParagraph()
-        flushList()
-        inCode = true
-      }
-      return
-    }
-
-    if (inCode) {
-      code.push(line)
-      return
-    }
-
-    const trimmed = line.trim()
-    if (!trimmed) {
-      flushParagraph()
-      flushList()
-      return
-    }
-
-    const heading = trimmed.match(/^(#{1,3})\s+(.+)$/)
-    if (heading) {
-      flushParagraph()
-      flushList()
-      html.push(`<h${heading[1].length}>${inlineMarkdown(heading[2])}</h${heading[1].length}>`)
-      return
-    }
-
-    if (/^[-*]\s+/.test(trimmed)) {
-      flushParagraph()
-      list.push(trimmed.replace(/^[-*]\s+/, ''))
-      return
-    }
-
-    if (/^>\s+/.test(trimmed)) {
-      flushParagraph()
-      flushList()
-      html.push(`<blockquote>${inlineMarkdown(trimmed.replace(/^>\s+/, ''))}</blockquote>`)
-      return
-    }
-
-    if (/^---+$/.test(trimmed)) {
-      flushParagraph()
-      flushList()
-      html.push('<hr />')
-      return
-    }
-
-    paragraph.push(trimmed)
-  })
-
-  flushParagraph()
-  flushList()
-  if (inCode) html.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`)
-
-  return html.join('')
-}
-
-const articles = computed(() =>
-  [
-    ...Object.entries(modules)
-    .map(([path, raw]) => {
-      const { meta, body } = parseFrontmatter(raw)
-      const title = meta.title || body.match(/^#\s+(.+)$/m)?.[1] || slugFromPath(path)
-      const plainText = body.replace(/[#>*`[\]()-]/g, '').replace(/\s+/g, ' ').trim()
-
-      return {
-        slug: meta.slug || slugFromPath(path),
-        title,
-        date: meta.date || '',
-        tags: meta.tags ? meta.tags.split(',').map((tag) => tag.trim()).filter(Boolean) : [],
-        excerpt: meta.excerpt || plainText.slice(0, 120),
-        readingTime: Math.max(1, Math.ceil(plainText.length / 500)),
-        html: markdownToHtml(body.replace(/^#\s+.+\n?/, '')),
-      }
-    }),
-    ...savedEssays.value.map((essay) => {
-      const plainText = essay.body.replace(/[#>*`[\]()-]/g, '').replace(/\s+/g, ' ').trim()
-
-      return {
-        ...essay,
-        readingTime: Math.max(1, Math.ceil(plainText.length / 500)),
-        html: markdownToHtml(essay.body),
-      }
-    }),
-  ]
-    .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
-)
+const articles = computed(() => loadMarkdownArticles(modules))
 
 const selectedPost = computed(() => {
   const slug = route.query.post
@@ -212,109 +30,6 @@ const openPost = (slug) => {
 const closePost = () => {
   router.push('/essays')
 }
-
-const resetEssayDraft = () => {
-  essayDraft.value = {
-    title: '',
-    date: new Date().toISOString().slice(0, 10),
-    tags: '',
-    excerpt: '',
-    body: '',
-  }
-  editingEssaySlug.value = ''
-}
-
-const saveEssay = () => {
-  const title = essayDraft.value.title.trim()
-  const body = essayDraft.value.body.trim()
-  if (!title || !body) return
-
-  const tags = essayDraft.value.tags
-    .split(',')
-    .map((tag) => tag.trim())
-    .filter(Boolean)
-
-  const plainText = body.replace(/[#>*`[\]()-]/g, '').replace(/\s+/g, ' ').trim()
-
-  if (editingEssaySlug.value) {
-    const essay = savedEssays.value.find((item) => item.slug === editingEssaySlug.value)
-    if (!essay) return
-
-    essay.title = title
-    essay.date = essayDraft.value.date
-    essay.tags = tags
-    essay.excerpt = essayDraft.value.excerpt.trim() || plainText.slice(0, 120)
-    essay.body = body
-    localStorage.setItem('saved-essays', JSON.stringify(savedEssays.value))
-    showComposer.value = false
-    resetEssayDraft()
-    openPost(essay.slug)
-    return
-  }
-
-  const baseSlug = slugFromTitle(title)
-  const existingSlugs = new Set(articles.value.map((article) => article.slug))
-  let slug = baseSlug
-  let count = 2
-  while (existingSlugs.has(slug)) {
-    slug = `${baseSlug}-${count}`
-    count += 1
-  }
-
-  savedEssays.value.unshift({
-    slug,
-    title,
-    date: essayDraft.value.date,
-    tags,
-    excerpt: essayDraft.value.excerpt.trim() || plainText.slice(0, 120),
-    body,
-    source: 'local',
-  })
-
-  localStorage.setItem('saved-essays', JSON.stringify(savedEssays.value))
-  resetEssayDraft()
-  showComposer.value = false
-  openPost(slug)
-}
-
-const editEssay = (slug) => {
-  const essay = savedEssays.value.find((item) => item.slug === slug)
-  if (!essay) return
-
-  editingEssaySlug.value = slug
-  essayDraft.value = {
-    title: essay.title,
-    date: essay.date,
-    tags: essay.tags.join(','),
-    excerpt: essay.excerpt,
-    body: essay.body,
-  }
-  showComposer.value = true
-  closePost()
-}
-
-const deleteEssay = (slug) => {
-  const essay = savedEssays.value.find((item) => item.slug === slug)
-  if (!essay || !window.confirm(`确定删除「${essay.title}」吗？`)) return
-
-  savedEssays.value = savedEssays.value.filter((item) => item.slug !== slug)
-  localStorage.setItem('saved-essays', JSON.stringify(savedEssays.value))
-
-  if (selectedPost.value?.slug === slug) {
-    closePost()
-  }
-}
-
-onMounted(() => {
-  const saved = localStorage.getItem('saved-essays')
-  if (!saved) return
-
-  try {
-    savedEssays.value = JSON.parse(saved)
-  } catch (error) {
-    console.error('加载随笔失败:', error)
-  }
-})
 
 watch(selectedPost, async (post) => {
   if (!post) return
@@ -348,54 +63,11 @@ watch(selectedPost, async (post) => {
         <p class="eyebrow">ESSAY GARDEN</p>
         <h1>文字在这里慢慢发光</h1>
         <p class="hero-copy">一些生活切片、阅读回声，以及偶尔冒出来的想法。</p>
-        <button class="compose-toggle" type="button" @click="showComposer = !showComposer">
-          <component :is="showComposer ? X : Plus" :size="18" />
-          <span>{{ showComposer ? '收起编辑' : '新增随笔' }}</span>
-        </button>
       </section>
-
-      <form v-if="showComposer" class="composer-panel" @submit.prevent="saveEssay">
-        <div class="composer-row">
-          <label>
-            <span>标题</span>
-            <input v-model="essayDraft.title" type="text" placeholder="写一个标题" />
-          </label>
-          <label>
-            <span>日期</span>
-            <input v-model="essayDraft.date" type="date" />
-          </label>
-        </div>
-
-        <div class="composer-row">
-          <label>
-            <span>标签</span>
-            <input v-model="essayDraft.tags" type="text" placeholder="用英文逗号分隔，例如：生活,阅读" />
-          </label>
-          <label>
-            <span>摘要</span>
-            <input v-model="essayDraft.excerpt" type="text" placeholder="留空则自动截取正文" />
-          </label>
-        </div>
-
-        <label class="composer-body">
-          <span>正文</span>
-          <textarea v-model="essayDraft.body" rows="10" placeholder="支持简单 Markdown：标题、列表、引用、代码块等"></textarea>
-        </label>
-
-        <div class="composer-actions">
-          <button class="reader-back" type="button" @click="showComposer = false; resetEssayDraft()">
-            <X :size="18" />
-            <span>取消</span>
-          </button>
-          <button class="save-btn" type="submit">
-            <Save :size="18" />
-            <span>{{ editingEssaySlug ? '保存修改' : '保存随笔' }}</span>
-          </button>
-        </div>
-      </form>
 
       <section class="content-grid" :class="{ 'with-reader': selectedPost }">
         <div class="article-list">
+          <p v-if="!articles.length">暂无随笔。</p>
           <article
             v-for="article in articles"
             :key="article.slug"
@@ -408,24 +80,6 @@ watch(selectedPost, async (post) => {
               <span><Clock3 :size="14" />{{ article.readingTime }} min</span>
               <span v-if="article.source === 'local'" class="local-badge">本地新增</span>
             </div>
-            <button
-              v-if="article.source === 'local'"
-              class="essay-edit"
-              type="button"
-              title="编辑随笔"
-              @click.stop="editEssay(article.slug)"
-            >
-              <Pencil :size="16" />
-            </button>
-            <button
-              v-if="article.source === 'local'"
-              class="essay-delete"
-              type="button"
-              title="删除随笔"
-              @click.stop="deleteEssay(article.slug)"
-            >
-              <Trash2 :size="16" />
-            </button>
             <h2>{{ article.title }}</h2>
             <p>{{ article.excerpt }}</p>
             <div class="tag-row" v-if="article.tags.length">
@@ -446,7 +100,7 @@ watch(selectedPost, async (post) => {
               <h2>{{ selectedPost.title }}</h2>
             </div>
           </div>
-          <div class="reader-body" v-html="selectedPost.html"></div>
+          <MarkdownBody :html="selectedPost.html" />
         </article>
       </section>
     </main>
@@ -457,8 +111,8 @@ watch(selectedPost, async (post) => {
 .essays-root {
   position: relative;
   min-height: 100vh;
-  width: 100vw;
-  overflow-x: hidden;
+  width: 100%;
+  overflow-x: clip;
   background:
     radial-gradient(circle at 20% 10%, rgba(135, 242, 230, 0.16), transparent 28rem),
     radial-gradient(circle at 80% 0%, rgba(249, 235, 117, 0.08), transparent 24rem),
@@ -832,70 +486,6 @@ watch(selectedPost, async (post) => {
   color: #fff;
   font-size: clamp(1.8rem, 3vw, 2.55rem);
   line-height: 1.2;
-}
-
-.reader-body {
-  color: rgba(255, 255, 255, 0.82);
-  font-size: 1.02rem;
-  line-height: 1.95;
-}
-
-.reader-body :deep(h1),
-.reader-body :deep(h2),
-.reader-body :deep(h3) {
-  color: #fff;
-  line-height: 1.3;
-  margin: 2rem 0 0.85rem;
-}
-
-.reader-body :deep(p) {
-  margin: 1rem 0;
-}
-
-.reader-body :deep(a) {
-  color: #87f2e6;
-}
-
-.reader-body :deep(blockquote) {
-  margin: 1.4rem 0;
-  padding: 0.75rem 1rem;
-  border-left: 3px solid #87f2e6;
-  background: rgba(135, 242, 230, 0.07);
-  color: rgba(255, 255, 255, 0.74);
-}
-
-.reader-body :deep(ul) {
-  padding-left: 1.3rem;
-}
-
-.reader-body :deep(li) {
-  margin: 0.45rem 0;
-}
-
-.reader-body :deep(code) {
-  border-radius: 6px;
-  padding: 0.12rem 0.35rem;
-  background: rgba(255, 255, 255, 0.1);
-  color: #f9eb75;
-}
-
-.reader-body :deep(pre) {
-  overflow-x: auto;
-  border-radius: 8px;
-  padding: 1rem;
-  background: rgba(0, 0, 0, 0.45);
-}
-
-.reader-body :deep(pre code) {
-  padding: 0;
-  background: transparent;
-}
-
-.reader-body :deep(hr) {
-  border: 0;
-  height: 1px;
-  margin: 2rem 0;
-  background: rgba(255, 255, 255, 0.12);
 }
 
 @media (max-width: 820px) {

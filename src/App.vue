@@ -14,16 +14,6 @@
 </template>
 
 <style>
-html,body{
-    margin:0;
-    padding:0;
-    min-height: 100%; 
-    overflow-y: auto;
-    overflow-x:hidden;
-}
-#app {
-    width: 100%;
-}
 .fade-enter-active, .fade-leave-active {
   transition: opacity 0.3s ease;
 }

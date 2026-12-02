@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   BookOpen,
@@ -9,80 +9,29 @@ import {
   ClipboardList,
   Home,
   Layers3,
-  Pencil,
-  Plus,
-  Save,
   Sparkles,
-  Trash2,
-  X,
 } from 'lucide-vue-next'
+import { loadMarkdownArticles, loadMarkdownPlans } from '@/lib/markdown'
+import MarkdownBody from '@/components/MarkdownBody.vue'
 import FallingStarsBg from '../components/ui/bg-falling-stars/FallingStarsBg.vue'
 
 const router = useRouter()
 const activeTab = ref('notes')
-const showNoteForm = ref(false)
-const showPlanForm = ref(false)
-const editingNoteId = ref(null)
-const editingPlanId = ref(null)
 const expandedNoteIds = ref([])
 
-const notes = ref([
-  {
-    id: 1,
-    title: 'Vue 组合式 API 梳理',
-    subject: 'Frontend',
-    date: '2026-06-13',
-    summary: 'ref、computed、watch 更适合按状态关系组织逻辑，复杂页面里比 Options API 更容易拆分。',
-    tags: ['Vue', 'Composition API'],
-  },
-  {
-    id: 2,
-    title: '英语阅读精读记录',
-    subject: 'English',
-    date: '2026-06-12',
-    summary: '先扫文章结构，再逐段标出转折、例证和作者态度，最后整理可复用表达。',
-    tags: ['Reading', 'Language'],
-  },
-])
-
-const plans = ref([
-  {
-    id: 1,
-    title: '前端工程化复盘',
-    targetDate: '2026-06-20',
-    focus: 'Vite 构建、路由拆分、组件复用',
-    tasks: [
-      { id: 1, text: '整理项目目录和构建流程', done: true },
-      { id: 2, text: '复习 Vue Router 动态导入', done: true },
-      { id: 3, text: '写一份组件拆分清单', done: false },
-    ],
-  },
-  {
-    id: 2,
-    title: '每周阅读计划',
-    targetDate: '2026-06-18',
-    focus: '技术文章 + 人文随笔',
-    tasks: [
-      { id: 1, text: '完成 2 篇技术文章笔记', done: false },
-      { id: 2, text: '摘录 5 个值得复用的句子', done: false },
-    ],
-  },
-])
-
-const noteDraft = ref({
-  title: '',
-  subject: '',
-  date: new Date().toISOString().slice(0, 10),
-  summary: '',
-  tags: '',
+const noteModules = import.meta.glob('../content/learning/**/*.md', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
 })
+const notes = computed(() => loadMarkdownArticles(noteModules))
 
-const planDraft = ref({
-  title: '',
-  targetDate: new Date().toISOString().slice(0, 10),
-  focus: '',
-  tasks: '',
+const planModules = import.meta.glob('../content/learning-plans/**/*.md', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
 })
+const plans = computed(() => loadMarkdownPlans(planModules))
 
 const totalTasks = computed(() => plans.value.reduce((sum, plan) => sum + plan.tasks.length, 0))
 const doneTasks = computed(() =>
@@ -106,143 +55,6 @@ const toggleNote = (id) => {
     : [...expandedNoteIds.value, id]
 }
 
-const addNote = () => {
-  const title = noteDraft.value.title.trim()
-  const summary = noteDraft.value.summary.trim()
-  if (!title || !summary) return
-
-  const nextNote = {
-    id: Date.now(),
-    title,
-    subject: noteDraft.value.subject.trim() || 'General',
-    date: noteDraft.value.date || new Date().toISOString().slice(0, 10),
-    summary,
-    tags: noteDraft.value.tags
-      .split(',')
-      .map((tag) => tag.trim())
-      .filter(Boolean),
-  }
-
-  if (editingNoteId.value) {
-    const note = notes.value.find((item) => item.id === editingNoteId.value)
-    if (note) Object.assign(note, { ...nextNote, id: note.id })
-  } else {
-    notes.value.unshift(nextNote)
-  }
-
-  noteDraft.value = {
-    title: '',
-    subject: '',
-    date: new Date().toISOString().slice(0, 10),
-    summary: '',
-    tags: '',
-  }
-  editingNoteId.value = null
-  showNoteForm.value = false
-}
-
-const editNote = (id) => {
-  const note = notes.value.find((item) => item.id === id)
-  if (!note) return
-
-  editingNoteId.value = id
-  noteDraft.value = {
-    title: note.title,
-    subject: note.subject,
-    date: note.date,
-    summary: note.summary,
-    tags: note.tags.join(','),
-  }
-  showNoteForm.value = true
-  activeTab.value = 'notes'
-}
-
-const deleteNote = (id) => {
-  const note = notes.value.find((item) => item.id === id)
-  if (!note || !window.confirm(`确定删除「${note.title}」吗？`)) return
-  notes.value = notes.value.filter((item) => item.id !== id)
-}
-
-const addPlan = () => {
-  const title = planDraft.value.title.trim()
-  if (!title) return
-
-  const taskList = planDraft.value.tasks
-    .split('\n')
-    .map((task) => task.trim())
-    .filter(Boolean)
-    .map((task, index) => ({
-      id: Date.now() + index,
-      text: task,
-      done: false,
-    }))
-
-  const nextPlan = {
-    id: Date.now(),
-    title,
-    targetDate: planDraft.value.targetDate || new Date().toISOString().slice(0, 10),
-    focus: planDraft.value.focus.trim() || '阶段性学习目标',
-    tasks: taskList.length ? taskList : [{ id: Date.now() + 1, text: '写下第一项任务', done: false }],
-  }
-
-  if (editingPlanId.value) {
-    const plan = plans.value.find((item) => item.id === editingPlanId.value)
-    if (plan) Object.assign(plan, { ...nextPlan, id: plan.id })
-  } else {
-    plans.value.unshift(nextPlan)
-  }
-
-  planDraft.value = {
-    title: '',
-    targetDate: new Date().toISOString().slice(0, 10),
-    focus: '',
-    tasks: '',
-  }
-  editingPlanId.value = null
-  showPlanForm.value = false
-}
-
-const editPlan = (id) => {
-  const plan = plans.value.find((item) => item.id === id)
-  if (!plan) return
-
-  editingPlanId.value = id
-  planDraft.value = {
-    title: plan.title,
-    targetDate: plan.targetDate,
-    focus: plan.focus,
-    tasks: plan.tasks.map((task) => task.text).join('\n'),
-  }
-  showPlanForm.value = true
-  activeTab.value = 'plans'
-}
-
-const deletePlan = (id) => {
-  const plan = plans.value.find((item) => item.id === id)
-  if (!plan || !window.confirm(`确定删除「${plan.title}」计划吗？`)) return
-  plans.value = plans.value.filter((item) => item.id !== id)
-}
-
-const toggleTask = (planId, taskId) => {
-  const plan = plans.value.find((item) => item.id === planId)
-  const task = plan?.tasks.find((item) => item.id === taskId)
-  if (task) task.done = !task.done
-}
-
-onMounted(() => {
-  const savedNotes = localStorage.getItem('learning-notes')
-  const savedPlans = localStorage.getItem('learning-plans')
-
-  try {
-    if (savedNotes) notes.value = JSON.parse(savedNotes)
-    if (savedPlans) plans.value = JSON.parse(savedPlans)
-  } catch (error) {
-    console.error('加载学习数据失败:', error)
-  }
-})
-
-watch(notes, (value) => localStorage.setItem('learning-notes', JSON.stringify(value)), { deep: true })
-watch(plans, (value) => localStorage.setItem('learning-plans', JSON.stringify(value)), { deep: true })
 </script>
 
 <template>
@@ -299,122 +111,34 @@ watch(plans, (value) => localStorage.setItem('learning-plans', JSON.stringify(va
           </button>
         </div>
 
-        <button
-          v-if="activeTab === 'notes'"
-          class="primary-action"
-          type="button"
-          @click="showNoteForm = !showNoteForm"
-        >
-          <component :is="showNoteForm ? X : Plus" :size="18" />
-            {{ showNoteForm ? '收起编辑' : '新增笔记' }}
-        </button>
-        <button v-else class="primary-action" type="button" @click="showPlanForm = !showPlanForm">
-          <component :is="showPlanForm ? X : Plus" :size="18" />
-          {{ showPlanForm ? '收起编辑' : '新增计划' }}
-        </button>
       </section>
 
       <section v-if="activeTab === 'notes'" class="panel-area">
-        <form v-if="showNoteForm" class="composer-panel" @submit.prevent="addNote">
-          <div class="form-row">
-            <label>
-              <span>标题</span>
-              <input v-model="noteDraft.title" type="text" placeholder="例如：CSS Grid 学习笔记" />
-            </label>
-            <label>
-              <span>主题</span>
-              <input v-model="noteDraft.subject" type="text" placeholder="Frontend / English / Math" />
-            </label>
-            <label>
-              <span>日期</span>
-              <input v-model="noteDraft.date" type="date" />
-            </label>
-          </div>
-          <label>
-            <span>摘要</span>
-            <textarea v-model="noteDraft.summary" rows="4" placeholder="写下这份笔记最值得分享的内容"></textarea>
-          </label>
-          <label>
-            <span>标签</span>
-            <input v-model="noteDraft.tags" type="text" placeholder="用英文逗号分隔，例如：Vue,阅读" />
-          </label>
-          <div class="form-actions">
-            <button class="ghost-action" type="button" @click="showNoteForm = false; editingNoteId = null">
-              <X :size="18" />
-              取消
-            </button>
-            <button class="primary-action" type="submit">
-              <Save :size="18" />
-              {{ editingNoteId ? '保存修改' : '保存笔记' }}
-            </button>
-          </div>
-        </form>
-
         <div class="notes-grid">
+          <p v-if="!notes.length">暂无学习笔记。</p>
           <article v-for="note in notes" :key="note.id" class="note-card">
-            <button class="edit-btn" type="button" title="编辑笔记" @click="editNote(note.id)">
-              <Pencil :size="16" />
-            </button>
-            <button class="delete-btn" type="button" title="删除笔记" @click="deleteNote(note.id)">
-              <Trash2 :size="16" />
-            </button>
             <div class="card-meta">
               <span><CalendarDays :size="14" />{{ note.date }}</span>
               <span><Layers3 :size="14" />{{ note.subject }}</span>
             </div>
             <h2>{{ note.title }}</h2>
-            <p class="note-summary" :class="{ expanded: isNoteExpanded(note.id) }">{{ note.summary }}</p>
+            <p class="note-summary">{{ note.excerpt }}</p>
+            <MarkdownBody v-if="isNoteExpanded(note.id)" :html="note.html" class="note-body" />
             <div class="tag-row" v-if="note.tags.length">
               <span v-for="tag in note.tags" :key="tag">{{ tag }}</span>
             </div>
             <button class="expand-note" type="button" @click="toggleNote(note.id)">
               <ChevronDown :size="16" :class="{ rotated: isNoteExpanded(note.id) }" />
-              {{ isNoteExpanded(note.id) ? '收起' : '展开' }}
+              {{ isNoteExpanded(note.id) ? '收起正文' : '阅读全文' }}
             </button>
           </article>
         </div>
       </section>
 
       <section v-else class="panel-area">
-        <form v-if="showPlanForm" class="composer-panel" @submit.prevent="addPlan">
-          <div class="form-row">
-            <label>
-              <span>计划名称</span>
-              <input v-model="planDraft.title" type="text" placeholder="例如：一周算法练习" />
-            </label>
-            <label>
-              <span>目标日期</span>
-              <input v-model="planDraft.targetDate" type="date" />
-            </label>
-          </div>
-          <label>
-            <span>重点</span>
-            <input v-model="planDraft.focus" type="text" placeholder="这轮计划主要解决什么" />
-          </label>
-          <label>
-            <span>任务</span>
-            <textarea v-model="planDraft.tasks" rows="5" placeholder="每行一个任务"></textarea>
-          </label>
-          <div class="form-actions">
-            <button class="ghost-action" type="button" @click="showPlanForm = false; editingPlanId = null">
-              <X :size="18" />
-              取消
-            </button>
-            <button class="primary-action" type="submit">
-              <Save :size="18" />
-              {{ editingPlanId ? '保存修改' : '保存计划' }}
-            </button>
-          </div>
-        </form>
-
         <div class="plans-grid">
+          <p v-if="!plans.length">暂无学习计划。</p>
           <article v-for="plan in plans" :key="plan.id" class="plan-card">
-            <button class="edit-btn" type="button" title="编辑计划" @click="editPlan(plan.id)">
-              <Pencil :size="16" />
-            </button>
-            <button class="delete-btn" type="button" title="删除计划" @click="deletePlan(plan.id)">
-              <Trash2 :size="16" />
-            </button>
             <div class="plan-head">
               <div>
                 <span class="eyebrow small"><CalendarDays :size="14" />{{ plan.targetDate }}</span>
@@ -426,18 +150,17 @@ watch(plans, (value) => localStorage.setItem('learning-plans', JSON.stringify(va
             <div class="progress-track">
               <span :style="{ width: `${planProgress(plan)}%` }"></span>
             </div>
+            <MarkdownBody v-if="plan.html" :html="plan.html" />
             <div class="task-list">
-              <button
+              <div
                 v-for="task in plan.tasks"
                 :key="task.id"
                 class="task-item"
-                type="button"
                 :class="{ done: task.done }"
-                @click="toggleTask(plan.id, task.id)"
               >
                 <CheckCircle2 :size="18" />
                 <span>{{ task.text }}</span>
-              </button>
+              </div>
             </div>
           </article>
         </div>
@@ -450,8 +173,8 @@ watch(plans, (value) => localStorage.setItem('learning-plans', JSON.stringify(va
 .learning-root {
   position: relative;
   min-height: 100vh;
-  width: 100vw;
-  overflow-x: hidden;
+  width: 100%;
+  overflow-x: clip;
   background:
     radial-gradient(circle at 18% 8%, rgba(135, 242, 230, 0.16), transparent 28rem),
     radial-gradient(circle at 82% 4%, rgba(249, 235, 117, 0.08), transparent 22rem),
@@ -927,7 +650,7 @@ watch(plans, (value) => localStorage.setItem('learning-plans', JSON.stringify(va
   background: rgba(0, 0, 0, 0.18);
   color: rgba(255, 255, 255, 0.72);
   text-align: left;
-  cursor: pointer;
+  cursor: default;
 }
 
 .task-item svg {
